@@ -1,0 +1,6 @@
+---
+compass_orchestrator_server_url: https://compass.akihiro-ob.workers.dev
+# bootstrap: ユーザー・Node.js・CLI の導入のみ。
+# 専用ユーザーで認証後、deploy に変更してソースを取得します。
+compass_orchestrator_phase: bootstrap
+compass_orchestrator_enabled: false

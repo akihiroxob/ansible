@@ -1,0 +1,4 @@
+---
+ubuntu_security_updates_reboot: false
+ubuntu_security_updates_reboot_timeout: 900
+ubuntu_security_updates_lock_timeout: 600

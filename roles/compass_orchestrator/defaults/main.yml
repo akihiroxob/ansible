@@ -1,0 +1,18 @@
+---
+compass_orchestrator_user: compass
+compass_orchestrator_home: /home/compass
+compass_orchestrator_repo: https://github.com/akihiroxob/compass.git
+compass_orchestrator_revision: main
+compass_orchestrator_source: /home/compass/compass
+compass_orchestrator_server_url: https://compass.akihiro-ob.workers.dev
+compass_orchestrator_node_version: 24.11.1
+compass_orchestrator_codex_version: latest
+compass_orchestrator_phase: bootstrap
+compass_orchestrator_enabled: false
+# serverUrl / stateDir はこのロールで設定します。
+compass_orchestrator_config: {}
+# systemd EnvironmentFile の内容。Ansible Vault で管理してください。
+compass_orchestrator_environment: ""
+# Agent の MCP 設定など。各項目は name と content を持ちます。
+# /home/compass/.config/compass/ 配下に 0600 で配置します。
+compass_orchestrator_agent_files: []

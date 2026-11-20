@@ -1,0 +1,7 @@
+---
+- name: Restart Compass Orchestrator
+  ansible.builtin.systemd_service:
+    name: compass-orchestrator
+    daemon_reload: true
+    state: restarted
+  when: compass_orchestrator_enabled

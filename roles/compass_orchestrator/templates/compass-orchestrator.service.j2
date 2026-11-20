@@ -1,0 +1,22 @@
+[Unit]
+Description=Compass Orchestrator
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ compass_orchestrator_user }}
+Group={{ compass_orchestrator_user }}
+WorkingDirectory={{ compass_orchestrator_source }}
+Environment="HOME={{ compass_orchestrator_home }}"
+Environment="PATH={{ compass_orchestrator_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile={{ compass_orchestrator_home }}/.config/compass/orchestrator.env
+ExecStart={{ compass_orchestrator_home }}/.local/bin/node {{ compass_orchestrator_source }}/node_modules/tsx/dist/cli.mjs {{ compass_orchestrator_source }}/orchestrator/src/main.ts --config {{ compass_orchestrator_home }}/.config/compass/orchestrator.json
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=1900
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

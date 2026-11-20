@@ -1,0 +1,48 @@
+---
+- name: Validate Ubuntu platform and update options
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ubuntu_security_updates_reboot is boolean
+      - ubuntu_security_updates_reboot_timeout | int > 0
+      - ubuntu_security_updates_lock_timeout | int > 0
+    fail_msg: Ubuntu hosts and valid update options are required.
+
+- name: Refresh APT package index
+  ansible.builtin.apt:
+    update_cache: true
+    lock_timeout: "{{ ubuntu_security_updates_lock_timeout }}"
+
+- name: Apply available package updates without removals
+  ansible.builtin.apt:
+    upgrade: safe
+    force_apt_get: true
+    fail_on_autoremove: true
+    lock_timeout: "{{ ubuntu_security_updates_lock_timeout }}"
+  register: ubuntu_security_updates_result
+
+- name: Check whether updates require a reboot
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: ubuntu_security_updates_reboot_required
+
+- name: Reboot when required and explicitly enabled
+  ansible.builtin.reboot:
+    msg: Rebooting after Ubuntu package updates managed by Ansible.
+    reboot_timeout: "{{ ubuntu_security_updates_reboot_timeout }}"
+  when:
+    - ubuntu_security_updates_reboot
+    - ubuntu_security_updates_reboot_required.stat.exists
+
+- name: Check remaining reboot requirement
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: ubuntu_security_updates_reboot_remaining
+
+- name: Report update and reboot status
+  ansible.builtin.debug:
+    msg:
+      - "Package updates changed: {{ ubuntu_security_updates_result.changed }}"
+      - "Reboot still required: {{ ubuntu_security_updates_reboot_remaining.stat.exists }}"
+      - "Automatic reboot enabled: {{ ubuntu_security_updates_reboot }}"
+      - "Check mode: {{ ansible_check_mode }} (reboot requirement reflects current host state)"

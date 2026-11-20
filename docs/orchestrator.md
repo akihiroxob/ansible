@@ -1,0 +1,154 @@
+# Ubuntu 上の Compass Orchestrator
+
+既存の Compass Server（https://compass.akihiro-ob.workers.dev）へ MCP で接続します。
+Server・DB・Ralph はこの playbook では起動しません。
+Ubuntu の x86_64 / ARM64 と systemd を対象にします。
+
+## 1. 接続先とツールの導入
+
+操作端末には Ansible、接続先には SSH・Python 3・sudo 権限が必要です。
+`inventories/orchestrator/hosts.yml` の `hosts: {}` を以下のように置き換えます。
+DNS は不要です。IP・SSHユーザー・鍵を実際の値に変更してください。
+
+```yaml
+      hosts:
+        compass_runner:
+          ansible_host: 192.0.2.10
+          ansible_user: ubuntu
+          ansible_ssh_private_key_file: ~/.ssh/id_ed25519
+```
+
+```sh
+ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.yml --syntax-check
+ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.yml
+```
+
+`bootstrap` では専用ユーザー `compass`、Node.js、Codex、Claude Code、Git、`gh`、ビルドツールを導入します。
+CLI は非 root ユーザーの `~/.local/bin` に置きます。
+Node.js は公式アーカイブと SHA256 一覧を使います。バージョンは defaults で変更できます。
+Codex の `latest` は初回導入時だけ解決し、再実行で自動更新しません。
+固定する場合は `compass_orchestrator_codex_version` を指定してください。
+Claude は公式 native installer の stable を使います。以降の更新は Claude 自身の更新機構に従います。
+
+## 2. 専用ユーザーの認証
+
+SSH で接続して実行します。ログイン情報は管理端末や root のものをコピーせず、専用ユーザーで取得します。
+
+```sh
+sudo -iu compass
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+codex login --device-auth
+claude
+```
+
+`gh auth status`・`codex login status` と Claude の対話起動で認証を確認してください。
+`gh` は HTTPS Clone の認証補助と、Agent による PR 作成・参照に使います。
+GitHub アカウントには Compass リポジトリの読取権限を付与してください。
+SSH URL を使う場合は `compass_orchestrator_repo` と専用ユーザーの鍵・known_hosts を別途設定します。
+CLI の対話認証やGitHubへの認証は Ansible から自動実行しません。
+
+## 3. Compass 設定とソース配置
+
+`inventories/orchestrator/group_vars/orchestrators.yml` に設定を追加します。
+下記は strategist を Claude、manager を Codex に割り当てる例です。
+実際の Workspace / Project ID に置き換えてください。researcher / evaluator は未設定なので起動しません。
+全 Role を動かす場合はそれぞれのコマンドと Role に対応した MCP 設定を追加します。
+
+```yaml
+compass_orchestrator_phase: deploy
+compass_orchestrator_enabled: false
+# 再現可能な配置には、main の代わりに受入済みコミットSHAを指定します。
+compass_orchestrator_revision: main
+compass_orchestrator_config:
+  workspaces:
+    - workspaceId: YOUR_WORKSPACE_ID
+      tokenEnv: COMPASS_ORCHESTRATOR_TOKEN
+      agentEnv:
+        AGENT_MCP_CONFIG: /home/compass/.config/compass/strategist.json
+      projects:
+        - projectId: YOUR_PROJECT_ID
+          agentEnv:
+            AGENT_CODEX_CONFIG: /home/compass/.config/compass/manager.toml
+  roles:
+    strategist:
+      command: 'claude -p "$COMPASS_PROMPT" --strict-mcp-config --mcp-config "$AGENT_MCP_CONFIG"'
+    manager:
+      command: 'codex exec --sandbox workspace-write -c "$(cat "$AGENT_CODEX_CONFIG")" "$COMPASS_PROMPT"'
+```
+
+Agent の cwd は `/home/compass/compass` です。別リポジトリで作業する場合は Role のコマンドで
+`cd` や CLI の作業ディレクトリ指定を設定してください。
+非対話実行時のツール許可は各 CLI のポリシーを設定し、MCP の読取・書込を確認してください。
+この構成ではツール承認・sandbox を一括で無効化しません。
+
+秘密情報は Vault ファイルで管理します。
+
+```sh
+ansible-vault create inventories/orchestrator/group_vars/orchestrators.vault.yml
+```
+
+同じグループ名の別ファイルは自動読込されないため、実行時に `-e @...` で渡します。
+Vault の内容例（秘密値と ID を置き換えます）:
+
+```yaml
+compass_orchestrator_environment: |
+  COMPASS_ORCHESTRATOR_TOKEN="YOUR_WORKSPACE_RUNTIME_CREDENTIAL"
+compass_orchestrator_agent_files:
+  - name: strategist.json
+    content: |
+      {
+        "mcpServers": {
+          "compass": {
+            "type": "http",
+            "url": "https://compass.akihiro-ob.workers.dev/mcp",
+            "headers": {
+              "Authorization": "Bearer YOUR_WORKSPACE_AGENT_CREDENTIAL",
+              "X-Compass-Active-Role": "strategist"
+            }
+          }
+        }
+      }
+  - name: manager.toml
+    content: |
+      mcp_servers.compass={url="https://compass.akihiro-ob.workers.dev/mcp",http_headers={Authorization="Bearer YOUR_PROJECT_AGENT_CREDENTIAL",X-Compass-Active-Role="manager"}}
+```
+
+`manager.toml` は `codex -c` に渡す1行の TOML 上書き設定です。
+Runtime Credential は Workspace の `runtime:state:read` を持つものを使います。
+Agent 用は Runtime と分け、Workspace の strategist Grant、Project の manager Grant に対応させます。
+実行観測も使う場合は Compass の `docs/agent-run-observation.md` に従い、
+Runtime Credential に `agent:run:write` を付け、`agentPrincipals` を設定します。
+
+```sh
+ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.yml \
+  -e @inventories/orchestrator/group_vars/orchestrators.vault.yml --ask-vault-pass
+```
+
+ソースを Clone し、Orchestrator workspace の依存関係と開発依存（tsx・TypeScript）を導入し、型検査します。
+Server workspace の起動・ビルド・DB 初期化は行いません。
+再配置時は実行中のサービスを停止してから更新します。失敗した場合は停止状態のまま原因を修正し、再実行してください。
+起動記録はソースの外に保持します。同じ Workspace を別ホストでも同時実行しないでください。
+
+## 4. 起動と確認
+
+認証と MCP 接続を確認した後、`compass_orchestrator_enabled: true` に変更し、上記 playbook を再実行します。
+有効化すると実 Agent を起動し、Grant に応じて Compass を操作します。
+
+接続先で確認します。
+
+```sh
+sudo systemctl status compass-orchestrator
+sudo journalctl -u compass-orchestrator -f
+```
+
+`compass_orchestrator_enabled: false` で deploy を再実行すると停止・自動起動無効になります。
+停止時は起動済み Agent の終了を待ち、1900秒後に systemd が残ったプロセスを終了します。
+`leaseMs` を延長する場合は service の `TimeoutStopSec` も調整してください。
+
+## 参照
+
+- Compass: `orchestrator/README.md` と `orchestrator/src/config.ts`
+- [Codex CLI](https://github.com/openai/codex)
+- [Codex MCP 設定](https://developers.openai.com/codex/config-reference/)
+- [Claude Code インストール](https://code.claude.com/docs/en/setup)

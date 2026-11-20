@@ -1,0 +1,6 @@
+---
+- name: Prepare Compass Orchestrator
+  hosts: orchestrators
+  become: true
+  roles:
+    - compass_orchestrator

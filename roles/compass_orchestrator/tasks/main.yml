@@ -1,0 +1,110 @@
+---
+- name: Validate platform and deployment options
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.architecture in ['x86_64', 'aarch64']
+      - compass_orchestrator_phase in ['bootstrap', 'deploy']
+      - not compass_orchestrator_enabled or compass_orchestrator_phase == 'deploy'
+      - not compass_orchestrator_enabled or compass_orchestrator_config | length > 0
+
+- name: Install system dependencies
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, git, gh, ripgrep, xz-utils, build-essential, acl]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create execution user
+  ansible.builtin.user:
+    name: "{{ compass_orchestrator_user }}"
+    home: "{{ compass_orchestrator_home }}"
+    shell: /bin/bash
+    create_home: true
+
+- name: Create private runtime directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ compass_orchestrator_user }}"
+    group: "{{ compass_orchestrator_user }}"
+    mode: '0700'
+  loop:
+    - "{{ compass_orchestrator_home }}/.local"
+    - "{{ compass_orchestrator_home }}/.local/bin"
+    - "{{ compass_orchestrator_home }}/.config/compass"
+    - "{{ compass_orchestrator_home }}/.local/state/compass-orchestrator"
+
+- name: Select Node.js distribution
+  ansible.builtin.set_fact:
+    compass_node_distribution: "node-v{{ compass_orchestrator_node_version }}-linux-{{ 'x64' if ansible_facts.architecture == 'x86_64' else 'arm64' }}"
+
+- name: Download verified Node.js archive
+  ansible.builtin.get_url:
+    url: "https://nodejs.org/dist/v{{ compass_orchestrator_node_version }}/{{ compass_node_distribution }}.tar.xz"
+    dest: "/var/tmp/{{ compass_node_distribution }}.tar.xz"
+    checksum: "sha256:https://nodejs.org/dist/v{{ compass_orchestrator_node_version }}/SHASUMS256.txt"
+    mode: '0644'
+
+- name: Extract Node.js
+  ansible.builtin.unarchive:
+    src: "/var/tmp/{{ compass_node_distribution }}.tar.xz"
+    dest: /opt
+    remote_src: true
+    creates: "/opt/{{ compass_node_distribution }}/bin/node"
+
+- name: Expose Node.js tools to execution user
+  ansible.builtin.file:
+    src: "/opt/{{ compass_node_distribution }}/bin/{{ item }}"
+    dest: "{{ compass_orchestrator_home }}/.local/bin/{{ item }}"
+    state: link
+    owner: "{{ compass_orchestrator_user }}"
+    group: "{{ compass_orchestrator_user }}"
+  loop: [node, npm, npx]
+
+- name: Configure interactive user PATH
+  ansible.builtin.blockinfile:
+    path: "{{ compass_orchestrator_home }}/.profile"
+    create: true
+    owner: "{{ compass_orchestrator_user }}"
+    group: "{{ compass_orchestrator_user }}"
+    mode: '0644'
+    marker: '# {mark} ANSIBLE COMPASS PATH'
+    block: 'export PATH="$HOME/.local/bin:$PATH"'
+
+- name: Install user-owned Agent CLIs
+  become: true
+  become_user: "{{ compass_orchestrator_user }}"
+  environment:
+    HOME: "{{ compass_orchestrator_home }}"
+    PATH: "{{ compass_orchestrator_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+  block:
+    - name: Inspect installed Codex version
+      ansible.builtin.command:
+        argv: [npm, list, --global, --prefix, "{{ compass_orchestrator_home }}/.local", --json]
+      register: compass_codex_packages
+      changed_when: false
+
+    - name: Install Codex CLI
+      ansible.builtin.command:
+        argv: [npm, install, --global, --prefix, "{{ compass_orchestrator_home }}/.local", "@openai/codex@{{ compass_orchestrator_codex_version }}"]
+      when: >-
+        '@openai/codex' not in (compass_codex_packages.stdout | from_json).get('dependencies', {}) or
+        (compass_orchestrator_codex_version != 'latest' and
+        (compass_codex_packages.stdout | from_json).get('dependencies', {}).get('@openai/codex', {}).get('version') != compass_orchestrator_codex_version)
+      changed_when: true
+
+    - name: Download Claude Code native installer
+      ansible.builtin.get_url:
+        url: https://claude.ai/install.sh
+        dest: "{{ compass_orchestrator_home }}/.local/claude-install.sh"
+        mode: '0600'
+
+    - name: Install Claude Code
+      ansible.builtin.command:
+        argv: [bash, "{{ compass_orchestrator_home }}/.local/claude-install.sh", stable]
+        creates: "{{ compass_orchestrator_home }}/.local/bin/claude"
+
+- name: Deploy Orchestrator
+  ansible.builtin.import_tasks: deploy.yml
+  when: compass_orchestrator_phase == 'deploy'
