@@ -1,0 +1,27 @@
+---
+- name: Read public key from the controller
+  ansible.builtin.set_fact:
+    ssh_key_distribution_public_key: "{{ lookup('ansible.builtin.file', ssh_key_distribution_public_key_file) | trim }}"
+
+- name: Validate a single SSH public key
+  ansible.builtin.assert:
+    that:
+      - ssh_key_distribution_public_key is match('^(ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+ [A-Za-z0-9+/]+={0,3}( .*)?$')
+      - "'\n' not in ssh_key_distribution_public_key"
+      - "'\r' not in ssh_key_distribution_public_key"
+    fail_msg: Specify a file containing one OpenSSH public key with ssh_key_distribution_public_key_file.
+
+- name: Create SSH directory for the connection user
+  ansible.builtin.file:
+    path: "{{ ansible_facts.user_dir }}/.ssh"
+    state: directory
+    owner: "{{ ansible_facts.user_id }}"
+    mode: '0700'
+
+- name: Add public key while preserving existing authorized keys
+  ansible.builtin.lineinfile:
+    path: "{{ ansible_facts.user_dir }}/.ssh/authorized_keys"
+    line: "{{ ssh_key_distribution_public_key }}"
+    create: true
+    owner: "{{ ansible_facts.user_id }}"
+    mode: '0600'

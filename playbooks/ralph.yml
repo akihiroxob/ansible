@@ -1,0 +1,6 @@
+---
+- name: Prepare Compass Ralph
+  hosts: ralphs
+  become: true
+  roles:
+    - compass_ralph

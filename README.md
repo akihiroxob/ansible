@@ -2,12 +2,21 @@
 
 Ansible の基本構成です。初期状態ではローカルホストへの接続確認のみを行います。
 
-Ubuntu 向けの Compass Orchestrator は別の playbook・inventory で管理します。
+Debian 系 Linux（Ubuntu・Debian・64bit Raspberry Pi OS）向けの Compass Orchestrator は別の playbook・inventory で管理します。
 導入・認証・起動手順は [Orchestrator のセットアップ](docs/orchestrator.md) を参照してください。
-Mac・Ralph などの実行先も、用途別の playbook・inventory・role として追加する方針です。
+Mac などの実行先も、用途別の playbook・inventory・role として追加する方針です。
 
-Ubuntu のパッケージ更新には `playbooks/security-updates.yml` を使います。
+Compass Ralph は `playbooks/ralph.yml` と `inventories/ralph/hosts.yml` で管理します。
+導入・認証・設定は [Ralph のセットアップ](docs/ralph.md) を参照してください。
+Orchestrator と Ralph は、ユーザー・CLI 導入、ソース取得、systemd 設定を共通 role で利用します。
+
+Debian 系 Linux の APT パッケージ更新には `playbooks/security-updates.yml` を使います。
 対象指定・再起動の設定・対応範囲は [脆弱性対応の手順](docs/security-updates.md) を参照してください。
+
+SSH 公開鍵の配布には `playbooks/ssh-key.yml` を使います。
+パスワード認証からの切り替えは [SSH 公開鍵の配布](docs/ssh-key.md) を参照してください。
+鍵接続を確認してパスワード認証を無効化する場合は、
+`playbooks/ssh-hardening.yml` と [SSH 認証の切り替え手順](docs/ssh-hardening.md) を使います。
 
 ```text
 .

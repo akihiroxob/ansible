@@ -1,0 +1,91 @@
+# 公開鍵の配布と SSH パスワード認証の無効化
+
+`playbooks/ssh-hardening.yml` は、まず `ssh_key_distribution` で公開鍵を登録します。
+`ssh_password_hardening_disable_password: true` を明示すると、
+鍵だけで新規接続できることを確認したうえで、サーバーを公開鍵認証のみに変更します。
+変数の既定値は `false` で、その場合は鍵の配布までです。
+
+Debian・Ubuntu・Raspberry Pi OS の systemd / OpenSSH（`ssh.service`）を対象とします。
+操作端末から直接 SSH 接続できるホスト向けです。
+
+## 実行
+
+`LOGIN_USER` を接続ユーザー名に変更してください。
+操作端末の `~/.ssh/id_ed25519.pub` と、対応する `~/.ssh/id_ed25519` を使います。
+パスフレーズ付き鍵は、先に `ssh-add ~/.ssh/id_ed25519` で SSH agent に読み込んでください。
+ホスト鍵も既知の正しい鍵として操作端末の known_hosts に登録しておきます。
+
+復旧に使える既存の SSH セッションを別ターミナルで残してから実行します。
+
+```sh
+ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/ssh-hardening.yml \
+  -l compass_runner -u LOGIN_USER --ask-pass --ask-become-pass \
+  --ssh-extra-args='-o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive' \
+  -e '{"ssh_password_hardening_disable_password": true}'
+```
+
+SSH パスワードは初期接続用、sudo パスワードは SSH サーバー設定の変更用です。
+すでに公開鍵認証が使える場合は `--ask-pass` と `--ssh-extra-args` を省略できます。
+パスワード認証は明示的に再有効化しません。
+
+公開鍵が別の場所にある場合は次の変数を追加します。
+秘密鍵の既定パスは、公開鍵ファイル名の末尾 `.pub` を除いたものです。
+
+```sh
+-e ssh_key_distribution_public_key_file=/path/to/key.pub \
+-e ssh_password_hardening_private_key_file=/path/to/key
+```
+
+秘密鍵を接続先へ転送することはありません。
+
+## 実施する確認と変更
+
+1. 公開鍵を接続ユーザーの `authorized_keys` に追加
+2. 接続共有・パスワード認証・keyboard-interactive を使わない別の SSH プロセスで接続確認
+3. `Include` 先も含めて既存の `Match` 設定が無いことを確認
+4. `sshd_config` の先頭へ管理ブロックを追加し、`sshd -t` で構文検証
+5. `sshd -T` で全体と接続ユーザーの実効設定を確認
+6. `ssh.service` を reload
+7. 新規の鍵接続と、稼働中のサーバーが公開鍵認証だけを提示することを確認
+
+管理する設定は次の4項目です。sudo や OS ユーザーのパスワードは変更しません。
+
+```text
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+AuthenticationMethods publickey
+```
+
+SSH は先に読んだ値が優先されるため、管理ブロックを先頭へ追加します。
+既存の設定・Include は残し、バックアップも作成します。
+ユーザーや接続元ごとの `Match` 設定がある場合は、別ユーザーにパスワード認証が残ることを避けるため、
+サーバー設定の変更前に停止します。個別ポリシーを確認したうえで別途整理してください。
+
+鍵接続確認はユーザーの `~/.ssh/config`、Ansible の SSH 追加引数、既存の ControlMaster を使いません。
+直接接続できない ProxyJump / ProxyCommand 環境や独自の HostKeyAlias 設定には、このままでは対応しません。
+接続確認が失敗した場合、パスワード認証の設定は変更しません。
+
+既存の Ansible 接続は意図的に切断せず、設定検証・reload 後の接続確認に失敗した場合は、
+その接続で元の `sshd_config` を復元して reload します。
+ネットワーク断やホスト停止で既存接続も失われた場合には、自動復元ができないことがあります。
+その場合は残しておいた SSH セッション、またはコンソールでバックアップから復旧してください。
+公開鍵の登録は、設定の復元時も保持します。
+
+1台ずつ処理し、失敗すると残りのホストの処理を止めます。
+`--check` では鍵配布の予測まで行い、鍵の新規接続確認・サーバーの認証設定変更は行いません。
+設定済みでも有効化して再実行すると、設定の再検証・reload・新規接続確認を行います。
+
+## 検証
+
+```sh
+ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/ssh-hardening.yml --syntax-check
+ansible-lint --offline playbooks/ssh-hardening.yml roles/ssh_password_hardening
+python -m unittest discover -s tests -v
+```
+
+単体テストは SSH の引数・認証結果の判定・Include / Match の検出と、
+ローカルの OpenSSH による設定構文・優先順位を確認します。対象実機の認証切替・復元は別途確認が必要です。
+
+- [OpenSSH サーバー設定](https://man.openbsd.org/sshd_config)
+- [Ansible SSH 接続の設定](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/ssh_connection.html)

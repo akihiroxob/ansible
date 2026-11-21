@@ -1,0 +1,22 @@
+---
+compass_ralph_user: compass-ralph
+compass_ralph_home: /home/compass-ralph
+compass_ralph_repo: https://github.com/akihiroxob/compass.git
+compass_ralph_revision: main
+compass_ralph_source: "{{ compass_ralph_home }}/compass"
+compass_ralph_server_url: https://compass.akihiro-ob.workers.dev
+compass_ralph_node_version: 24.11.1
+compass_ralph_codex_version: latest
+compass_ralph_phase: bootstrap
+compass_ralph_enabled: false
+compass_ralph_mode: auto
+compass_ralph_stop_timeout: 1900
+# Agent が編集するリポジトリ。本体ソースとは分けます。
+compass_ralph_project_root: "{{ compass_ralph_home }}/projects/project"
+# 空なら既存 project_root を利用します。
+compass_ralph_project_repo: ""
+compass_ralph_project_revision: main
+# serverUrl / projectRoot はこの role で設定します。
+compass_ralph_config: {}
+# Worker / Reviewer の Credential を含む EnvironmentFile。Vault で管理します。
+compass_ralph_environment: ""

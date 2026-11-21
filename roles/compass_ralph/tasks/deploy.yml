@@ -1,0 +1,90 @@
+---
+- name: Stop Ralph before deployment
+  ansible.builtin.include_role:
+    name: compass_service
+    tasks_from: stop
+  vars:
+    compass_service_name: compass-ralph
+
+- name: Deploy Ralph source
+  ansible.builtin.include_role:
+    name: compass_source
+  vars:
+    compass_source_user: "{{ compass_ralph_user }}"
+    compass_source_home: "{{ compass_ralph_home }}"
+    compass_source_repo: "{{ compass_ralph_repo }}"
+    compass_source_revision: "{{ compass_ralph_revision }}"
+    compass_source_path: "{{ compass_ralph_source }}"
+    compass_source_workspace: ""
+
+- name: Validate Ralph shell scripts
+  ansible.builtin.command:
+    argv: [bash, -n, "{{ compass_ralph_source }}/ralph/{{ item }}"]
+  loop:
+    - bin/ralph
+    - bin/ralph-loop
+    - backends/compass.sh
+    - providers/claude.sh
+    - providers/codex.sh
+  changed_when: false
+  become: true
+  become_user: "{{ compass_ralph_user }}"
+
+- name: Prepare project repository parent
+  ansible.builtin.file:
+    path: "{{ compass_ralph_project_root | dirname }}"
+    state: directory
+    owner: "{{ compass_ralph_user }}"
+    group: "{{ compass_ralph_user }}"
+    mode: '0700'
+  when: compass_ralph_project_repo | length > 0
+
+- name: Clone project repository only on initial deployment
+  ansible.builtin.git:
+    repo: "{{ compass_ralph_project_repo }}"
+    dest: "{{ compass_ralph_project_root }}"
+    version: "{{ compass_ralph_project_revision }}"
+    update: false
+    force: false
+  become: true
+  become_user: "{{ compass_ralph_user }}"
+  environment:
+    HOME: "{{ compass_ralph_home }}"
+    PATH: "{{ compass_ralph_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+    GIT_TERMINAL_PROMPT: '0'
+  when: compass_ralph_project_repo | length > 0
+
+- name: Inspect project working directory as execution user
+  ansible.builtin.stat:
+    path: "{{ compass_ralph_project_root }}"
+  register: compass_ralph_project_directory
+  become: true
+  become_user: "{{ compass_ralph_user }}"
+
+- name: Require an accessible project working directory
+  ansible.builtin.assert:
+    that:
+      - compass_ralph_project_directory.stat.isdir | default(false)
+    fail_msg: Prepare project_root for the Ralph user or set compass_ralph_project_repo for initial cloning.
+
+- name: Configure Ralph service
+  ansible.builtin.include_role:
+    name: compass_service
+  vars:
+    compass_service_name: compass-ralph
+    compass_service_description: Compass Ralph
+    compass_service_user: "{{ compass_ralph_user }}"
+    compass_service_home: "{{ compass_ralph_home }}"
+    compass_service_working_directory: "{{ compass_ralph_project_root }}"
+    compass_service_config_name: ralph
+    compass_service_config: >-
+      {{ compass_ralph_config | combine({
+        'serverUrl': compass_ralph_server_url,
+        'projectRoot': compass_ralph_project_root
+      }) }}
+    compass_service_environment: "{{ compass_ralph_environment }}"
+    compass_service_enabled: "{{ compass_ralph_enabled }}"
+    compass_service_stop_timeout: "{{ compass_ralph_stop_timeout }}"
+    compass_service_command: >-
+      /bin/bash {{ compass_ralph_source }}/ralph/bin/ralph run {{ compass_ralph_mode }}
+      --config {{ compass_ralph_home }}/.config/compass/ralph.json

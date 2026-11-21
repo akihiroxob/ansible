@@ -1,0 +1,18 @@
+---
+- name: Validate password hardening switch
+  ansible.builtin.assert:
+    that:
+      - ssh_password_hardening_disable_password is boolean
+
+- name: Report check mode limitation
+  ansible.builtin.debug:
+    msg: Check mode does not test a fresh key connection or change SSH server authentication.
+  when:
+    - ssh_password_hardening_disable_password
+    - ansible_check_mode
+
+- name: Disable password authentication after verifying key access
+  ansible.builtin.import_tasks: harden.yml
+  when:
+    - ssh_password_hardening_disable_password
+    - not ansible_check_mode

@@ -1,0 +1,5 @@
+---
+compass_source_repo: https://github.com/akihiroxob/compass.git
+compass_source_revision: main
+# 空なら npm 依存はインストールしません。
+compass_source_workspace: ""

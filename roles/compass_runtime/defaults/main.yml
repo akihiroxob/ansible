@@ -1,0 +1,6 @@
+---
+compass_runtime_user: compass
+compass_runtime_home: /home/compass
+compass_runtime_name: compass
+compass_runtime_node_version: 24.11.1
+compass_runtime_codex_version: latest

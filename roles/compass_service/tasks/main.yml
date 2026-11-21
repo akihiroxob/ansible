@@ -1,0 +1,50 @@
+---
+- name: Validate private Agent file names
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[A-Za-z0-9_-]+[.][A-Za-z0-9_.-]+$')
+  loop: "{{ compass_service_agent_files }}"
+  no_log: true
+
+- name: Install private Agent configuration
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ compass_service_home }}/.config/compass/{{ item.name }}"
+    owner: "{{ compass_service_user }}"
+    group: "{{ compass_service_user }}"
+    mode: '0600'
+  loop: "{{ compass_service_agent_files }}"
+  no_log: true
+
+- name: Write runtime configuration
+  ansible.builtin.copy:
+    content: "{{ compass_service_config | to_nice_json }}\n"
+    dest: "{{ compass_service_home }}/.config/compass/{{ compass_service_config_name }}.json"
+    owner: "{{ compass_service_user }}"
+    group: "{{ compass_service_user }}"
+    mode: '0600'
+  no_log: true
+
+- name: Write runtime environment
+  ansible.builtin.copy:
+    content: "{{ compass_service_environment }}"
+    dest: "{{ compass_service_home }}/.config/compass/{{ compass_service_config_name }}.env"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+
+- name: Install systemd service
+  ansible.builtin.template:
+    src: compass.service.j2
+    dest: "/etc/systemd/system/{{ compass_service_name }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Configure service state
+  ansible.builtin.systemd_service:
+    name: "{{ compass_service_name }}"
+    daemon_reload: true
+    enabled: "{{ compass_service_enabled }}"
+    state: "{{ 'started' if compass_service_enabled else 'stopped' }}"

@@ -1,13 +1,20 @@
-# Ubuntu 上の Compass Orchestrator
+# Debian 系 Linux 上の Compass Orchestrator
 
 既存の Compass Server（https://compass.akihiro-ob.workers.dev）へ MCP で接続します。
 Server・DB・Ralph はこの playbook では起動しません。
-Ubuntu の x86_64 / ARM64 と systemd を対象にします。
+Ubuntu・Debian・Raspberry Pi OS など、APT と systemd を使う Debian 系を対象にします。
+Node.js・Agent CLI のバイナリに合わせ、x86_64 / ARM64 の64bit OS が必要です。
+Raspberry Pi の32bit OS は対象外です。OS・CPU 条件の通過だけで各 CLI の動作確認済みとはしません。
+
+ユーザー・CLI 導入は `compass_runtime`、ソース取得は `compass_source`、
+設定配置と systemd は `compass_service` を Ralph と共用します。
+既存の `compass_orchestrator_*` 変数・設定パス・サービス名は継続して使えます。
+Ralph と同じホストに置く場合も、実行ユーザーとソース配置先は分けてください。
 
 ## 1. 接続先とツールの導入
 
 操作端末には Ansible、接続先には SSH・Python 3・sudo 権限が必要です。
-`inventories/orchestrator/hosts.yml` の `hosts: {}` を以下のように置き換えます。
+`inventories/orchestrator/hosts.yml` の対象ホストを設定します。
 DNS は不要です。IP・SSHユーザー・鍵を実際の値に変更してください。
 
 ```yaml

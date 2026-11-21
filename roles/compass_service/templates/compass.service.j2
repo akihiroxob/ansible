@@ -1,0 +1,22 @@
+[Unit]
+Description={{ compass_service_description }}
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ compass_service_user }}
+Group={{ compass_service_user }}
+WorkingDirectory={{ compass_service_working_directory }}
+Environment="HOME={{ compass_service_home }}"
+Environment="PATH={{ compass_service_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+EnvironmentFile={{ compass_service_home }}/.config/compass/{{ compass_service_config_name }}.env
+ExecStart={{ compass_service_command }}
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec={{ compass_service_stop_timeout }}
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

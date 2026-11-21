@@ -1,0 +1,43 @@
+---
+- name: Fetch source as execution user
+  become: true
+  become_user: "{{ compass_source_user }}"
+  environment:
+    HOME: "{{ compass_source_home }}"
+    PATH: "{{ compass_source_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
+    GIT_TERMINAL_PROMPT: '0'
+  block:
+    - name: Clone Compass
+      ansible.builtin.git:
+        repo: "{{ compass_source_repo }}"
+        dest: "{{ compass_source_path }}"
+        version: "{{ compass_source_revision }}"
+        force: false
+      register: compass_source_checkout
+
+    - name: Install workspace dependencies
+      when: compass_source_workspace | length > 0
+      block:
+        - name: Inspect workspace installation marker
+          ansible.builtin.stat:
+            path: "{{ compass_source_path }}/node_modules/.compass-ansible-{{ compass_source_workspace }}"
+          register: compass_source_dependencies
+
+        - name: Install selected workspace dependencies
+          ansible.builtin.command:
+            argv: [npm, ci, --workspace, "{{ compass_source_workspace }}", --include-workspace-root, --include=dev]
+            chdir: "{{ compass_source_path }}"
+          when: compass_source_checkout.changed or not compass_source_dependencies.stat.exists
+          changed_when: true
+
+        - name: Validate selected workspace build
+          ansible.builtin.command:
+            argv: [npm, run, build, --workspace, "{{ compass_source_workspace }}"]
+            chdir: "{{ compass_source_path }}"
+          changed_when: false
+
+        - name: Record successful dependency installation
+          ansible.builtin.copy:
+            content: "installed\n"
+            dest: "{{ compass_source_path }}/node_modules/.compass-ansible-{{ compass_source_workspace }}"
+            mode: '0600'

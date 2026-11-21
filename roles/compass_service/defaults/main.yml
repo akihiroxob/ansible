@@ -1,0 +1,5 @@
+---
+compass_service_enabled: false
+compass_service_agent_files: []
+compass_service_environment: ""
+compass_service_stop_timeout: 1900

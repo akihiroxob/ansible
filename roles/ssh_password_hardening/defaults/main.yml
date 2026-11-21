@@ -1,0 +1,6 @@
+---
+ssh_password_hardening_disable_password: false
+# 配布した公開鍵に対応する操作端末の秘密鍵。転送はしません。
+ssh_password_hardening_private_key_file: "{{ ssh_key_distribution_public_key_file | regex_replace('[.]pub$', '') }}"
+ssh_password_hardening_connect_timeout: 10
+ssh_password_hardening_probe_timeout: 30

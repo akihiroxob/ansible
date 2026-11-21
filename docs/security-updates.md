@@ -1,17 +1,19 @@
-# Ubuntu の脆弱性対応
+# Debian 系 Linux の脆弱性対応
 
-`playbooks/security-updates.yml` は、指定した inventory の Ubuntu ホストに、
+`playbooks/security-updates.yml` は、指定した inventory の Debian 系・APT を使うホストに、
 APT で提供されるセキュリティ修正・通常のバグ修正を適用します。
 `apt-get` による safe upgrade を使い、パッケージ削除が必要な更新は失敗させます。
 新しい依存パッケージやカーネルが導入される場合があります。
-Ubuntu のリリースアップグレードと不要パッケージの自動削除は行いません。
+OS のリリースアップグレードと不要パッケージの自動削除は行いません。
+Ubuntu・Debian・Raspberry Pi OS を想定しています。
+既存設定を維持するため role 名と `ubuntu_security_updates_*` 変数名はそのまま使います。
 
 ## 実行
 
 接続先は既存の inventory を指定します。SSH・Python 3・sudo 権限が必要です。
 対象が複数ある場合は1台ずつ更新し、失敗すると残りのホストの処理を止めます。
-Mac などの混在 inventory を使う場合は `--limit` で Ubuntu のみに限定してください。
-Ubuntu 以外を指定すると、そのホストの更新前にチェックで失敗します。
+Mac などの混在 inventory を使う場合は `--limit` で対象の Debian 系ホストに限定してください。
+Debian 系・APT 以外を指定すると、そのホストの更新前にチェックで失敗します。
 
 ```sh
 # 対象ホストの確認（更新なし）
@@ -41,6 +43,9 @@ Orchestrator・Ralph の実行中 Agent への影響を考慮し、メンテナ�
 更新前のバックアップ・スナップショットと復旧手段は別途用意します。
 
 `/var/run/reboot-required` が存在すれば、最後の結果に `Reboot still required: True` と表示します。
+このマーカーの作成はディストリビューションやパッケージに依存します。
+Debian・Raspberry Pi OS などでマーカーが無い場合も、再起動不要を保証しません。
+表示はマーカーの検出結果として扱い、カーネル更新後などは別途再起動を判断してください。
 既定では OS を再起動しません。再起動を有効にすると、必要なホストだけ再起動し、
 SSH 接続が復旧するまで待ちます。待機上限は `ubuntu_security_updates_reboot_timeout`（既定900秒）、
 APT ロックの待機上限は `ubuntu_security_updates_lock_timeout`（既定600秒）で調整できます。

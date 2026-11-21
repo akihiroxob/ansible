@@ -1,0 +1,9 @@
+---
+- name: Inspect existing services
+  ansible.builtin.service_facts:
+
+- name: Stop service before deployment
+  ansible.builtin.systemd_service:
+    name: "{{ compass_service_name }}"
+    state: stopped
+  when: (compass_service_name + '.service') in ansible_facts.services

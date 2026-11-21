@@ -1,0 +1,9 @@
+---
+- name: Distribute SSH public key and optionally disable password authentication
+  hosts: all
+  become: false
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - ssh_key_distribution
+    - ssh_password_hardening

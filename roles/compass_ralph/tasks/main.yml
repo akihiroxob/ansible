@@ -1,0 +1,26 @@
+---
+- name: Validate Ralph deployment options
+  ansible.builtin.assert:
+    that:
+      - compass_ralph_phase in ['bootstrap', 'deploy']
+      - compass_ralph_enabled is boolean
+      - compass_ralph_mode in ['auto', 'worker', 'reviewer', 'manager']
+      - compass_ralph_stop_timeout | int > 0
+      - not compass_ralph_enabled or compass_ralph_phase == 'deploy'
+      - not compass_ralph_enabled or compass_ralph_config.get('projectId', '') | length > 0
+      - compass_ralph_project_root is match('^/[^\r\n]*$')
+      - compass_ralph_project_root | realpath != compass_ralph_source | realpath
+
+- name: Prepare shared Agent runtime
+  ansible.builtin.include_role:
+    name: compass_runtime
+  vars:
+    compass_runtime_name: compass-ralph
+    compass_runtime_user: "{{ compass_ralph_user }}"
+    compass_runtime_home: "{{ compass_ralph_home }}"
+    compass_runtime_node_version: "{{ compass_ralph_node_version }}"
+    compass_runtime_codex_version: "{{ compass_ralph_codex_version }}"
+
+- name: Deploy Ralph
+  ansible.builtin.import_tasks: deploy.yml
+  when: compass_ralph_phase == 'deploy'

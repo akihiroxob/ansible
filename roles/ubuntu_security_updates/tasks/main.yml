@@ -1,12 +1,13 @@
 ---
-- name: Validate Ubuntu platform and update options
+- name: Validate APT platform and update options
   ansible.builtin.assert:
     that:
-      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.os_family == 'Debian'
+      - ansible_facts.pkg_mgr == 'apt'
       - ubuntu_security_updates_reboot is boolean
       - ubuntu_security_updates_reboot_timeout | int > 0
       - ubuntu_security_updates_lock_timeout | int > 0
-    fail_msg: Ubuntu hosts and valid update options are required.
+    fail_msg: Debian-family hosts with APT and valid update options are required.
 
 - name: Refresh APT package index
   ansible.builtin.apt:
@@ -28,7 +29,7 @@
 
 - name: Reboot when required and explicitly enabled
   ansible.builtin.reboot:
-    msg: Rebooting after Ubuntu package updates managed by Ansible.
+    msg: Rebooting after APT package updates managed by Ansible.
     reboot_timeout: "{{ ubuntu_security_updates_reboot_timeout }}"
   when:
     - ubuntu_security_updates_reboot

@@ -1,0 +1,16 @@
+---
+- name: Verify a fresh public-key-only SSH login from the controller
+  ansible.builtin.command:
+    argv:
+      - "{{ ansible_playbook_python }}"
+      - "{{ role_path }}/files/verify_ssh_key.py"
+      - "--host={{ hostvars[inventory_hostname].ssh_password_hardening_target.host }}"
+      - "--port={{ hostvars[inventory_hostname].ssh_password_hardening_target.port }}"
+      - "--user={{ hostvars[inventory_hostname].ssh_password_hardening_target.user }}"
+      - "--identity-file={{ hostvars[inventory_hostname].ssh_password_hardening_target.identity_file }}"
+      - "--connect-timeout={{ ssh_password_hardening_connect_timeout }}"
+      - "--timeout={{ ssh_password_hardening_probe_timeout }}"
+      - "--server-policy={{ 'key-only' if ssh_password_hardening_check_server_policy | default(false) else 'any' }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false

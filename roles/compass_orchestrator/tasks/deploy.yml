@@ -1,109 +1,42 @@
 ---
-- name: Inspect existing services
-  ansible.builtin.service_facts:
+- name: Stop Orchestrator before deployment
+  ansible.builtin.include_role:
+    name: compass_service
+    tasks_from: stop
+  vars:
+    compass_service_name: compass-orchestrator
 
-- name: Stop Orchestrator before updating its source
-  ansible.builtin.systemd_service:
-    name: compass-orchestrator
-    state: stopped
-  when: "'compass-orchestrator.service' in ansible_facts.services"
+- name: Deploy Orchestrator source and dependencies
+  ansible.builtin.include_role:
+    name: compass_source
+  vars:
+    compass_source_user: "{{ compass_orchestrator_user }}"
+    compass_source_home: "{{ compass_orchestrator_home }}"
+    compass_source_repo: "{{ compass_orchestrator_repo }}"
+    compass_source_revision: "{{ compass_orchestrator_revision }}"
+    compass_source_path: "{{ compass_orchestrator_source }}"
+    compass_source_workspace: orchestrator
 
-- name: Deploy source as execution user
-  become: true
-  become_user: "{{ compass_orchestrator_user }}"
-  environment:
-    HOME: "{{ compass_orchestrator_home }}"
-    PATH: "{{ compass_orchestrator_home }}/.local/bin:/usr/local/bin:/usr/bin:/bin"
-    GIT_TERMINAL_PROMPT: '0'
-  block:
-    - name: Clone Compass
-      ansible.builtin.git:
-        repo: "{{ compass_orchestrator_repo }}"
-        dest: "{{ compass_orchestrator_source }}"
-        version: "{{ compass_orchestrator_revision }}"
-        force: false
-      register: compass_source
-      notify: Restart Compass Orchestrator
-
-    - name: Check dependency installation marker
-      ansible.builtin.stat:
-        path: "{{ compass_orchestrator_source }}/node_modules/.compass-ansible-installed"
-      register: compass_dependencies
-
-    - name: Install Orchestrator workspace dependencies
-      ansible.builtin.command:
-        argv: [npm, ci, --workspace, orchestrator, --include-workspace-root, --include=dev]
-        chdir: "{{ compass_orchestrator_source }}"
-      when: compass_source.changed or not compass_dependencies.stat.exists
-      changed_when: true
-      notify: Restart Compass Orchestrator
-
-    - name: Validate Orchestrator types
-      ansible.builtin.command:
-        argv: [npm, run, build, --workspace, orchestrator]
-        chdir: "{{ compass_orchestrator_source }}"
-      changed_when: false
-
-    - name: Record successful dependency installation
-      ansible.builtin.copy:
-        content: "installed\n"
-        dest: "{{ compass_orchestrator_source }}/node_modules/.compass-ansible-installed"
-        mode: '0600'
-
-- name: Validate Agent file names
-  ansible.builtin.assert:
-    that:
-      - item.name is match('^[A-Za-z0-9_-]+[.][A-Za-z0-9_.-]+$')
-  loop: "{{ compass_orchestrator_agent_files }}"
-  no_log: true
-
-- name: Install private Agent configuration
-  ansible.builtin.copy:
-    content: "{{ item.content }}"
-    dest: "{{ compass_orchestrator_home }}/.config/compass/{{ item.name }}"
-    owner: "{{ compass_orchestrator_user }}"
-    group: "{{ compass_orchestrator_user }}"
-    mode: '0600'
-  loop: "{{ compass_orchestrator_agent_files }}"
-  no_log: true
-  notify: Restart Compass Orchestrator
-
-- name: Write Orchestrator configuration
-  ansible.builtin.copy:
-    content: >-
+- name: Configure Orchestrator service
+  ansible.builtin.include_role:
+    name: compass_service
+  vars:
+    compass_service_name: compass-orchestrator
+    compass_service_description: Compass Orchestrator
+    compass_service_user: "{{ compass_orchestrator_user }}"
+    compass_service_home: "{{ compass_orchestrator_home }}"
+    compass_service_working_directory: "{{ compass_orchestrator_source }}"
+    compass_service_config_name: orchestrator
+    compass_service_config: >-
       {{ compass_orchestrator_config | combine({
         'serverUrl': compass_orchestrator_server_url,
         'stateDir': compass_orchestrator_home + '/.local/state/compass-orchestrator'
-      }) | to_nice_json }}
-    dest: "{{ compass_orchestrator_home }}/.config/compass/orchestrator.json"
-    owner: "{{ compass_orchestrator_user }}"
-    group: "{{ compass_orchestrator_user }}"
-    mode: '0600'
-  no_log: true
-  notify: Restart Compass Orchestrator
-
-- name: Write runtime environment
-  ansible.builtin.copy:
-    content: "{{ compass_orchestrator_environment }}"
-    dest: "{{ compass_orchestrator_home }}/.config/compass/orchestrator.env"
-    owner: root
-    group: root
-    mode: '0600'
-  no_log: true
-  notify: Restart Compass Orchestrator
-
-- name: Install systemd service
-  ansible.builtin.template:
-    src: compass-orchestrator.service.j2
-    dest: /etc/systemd/system/compass-orchestrator.service
-    owner: root
-    group: root
-    mode: '0644'
-  notify: Restart Compass Orchestrator
-
-- name: Configure service state
-  ansible.builtin.systemd_service:
-    name: compass-orchestrator
-    daemon_reload: true
-    enabled: "{{ compass_orchestrator_enabled }}"
-    state: "{{ 'started' if compass_orchestrator_enabled else 'stopped' }}"
+      }) }}
+    compass_service_environment: "{{ compass_orchestrator_environment }}"
+    compass_service_agent_files: "{{ compass_orchestrator_agent_files }}"
+    compass_service_enabled: "{{ compass_orchestrator_enabled }}"
+    compass_service_command: >-
+      {{ compass_orchestrator_home }}/.local/bin/node
+      {{ compass_orchestrator_source }}/node_modules/tsx/dist/cli.mjs
+      {{ compass_orchestrator_source }}/orchestrator/src/main.ts
+      --config {{ compass_orchestrator_home }}/.config/compass/orchestrator.json
