@@ -164,6 +164,33 @@ sudo journalctl -u compass-orchestrator -f
 停止時は起動済み Agent の終了を待ち、1900秒後に systemd が残ったプロセスを終了します。
 `leaseMs` を延長する場合は service の `TimeoutStopSec` も調整してください。
 
+## 設定変数
+
+Ansible の変数は `inventories/orchestrator/group_vars/orchestrators.yml` で設定します。
+秘密情報は Vault に分け、実行例のように `-e @...` で渡してください。
+JSON 内の `workspaces`・`roles` などは `compass_orchestrator_config` の内容です。
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `compass_orchestrator_phase` | `bootstrap` | `bootstrap` はユーザー・ツールの導入、`deploy` はソース・設定・サービスの配置まで実行 |
+| `compass_orchestrator_enabled` | `false` | `deploy` 時に `true` ならサービスを起動・自動起動有効化。`false` なら停止・自動起動無効化 |
+| `compass_orchestrator_user` | `compass` | 接続先で Orchestrator と Agent を実行する OS ユーザー |
+| `compass_orchestrator_home` | `/home/compass` | 実行ユーザーのホーム。CLI・設定・起動記録の配置基点 |
+| `compass_orchestrator_repo` | `https://github.com/akihiroxob/compass.git` | 取得する Compass リポジトリ |
+| `compass_orchestrator_revision` | `main` | 配置するブランチ・タグ・コミット SHA。実運用では受入済み SHA を推奨 |
+| `compass_orchestrator_source` | `/home/compass/compass` | Compass ソースの配置先 |
+| `compass_orchestrator_server_url` | `https://compass.akihiro-ob.workers.dev` | 接続先 Compass Server の URL |
+| `compass_orchestrator_node_version` | `24.11.1` | 導入する Node.js のバージョン |
+| `compass_orchestrator_codex_version` | `latest` | Codex の導入バージョン。`latest` は初回のみ解決し、再実行で自動更新しない |
+| `compass_orchestrator_config` | `{}` | Workspace・Role コマンドなどの設定。`serverUrl`・`stateDir` は role が設定 |
+| `compass_orchestrator_environment` | 空文字列 | Runtime Credential などを記載する systemd EnvironmentFile の内容。Vault で管理 |
+| `compass_orchestrator_agent_files` | `[]` | MCP 設定などのファイル一覧。各項目の `name`・`content` を指定し、ホームの `.config/compass/` に0600で配置 |
+
+`phase: deploy` は配置の指定であり、起動には別途 `enabled: true` が必要です。
+`bootstrap` のまま `enabled: false` にしても、すでに配置済みのサービスを停止する処理は実行されません。
+`compass_orchestrator_home` を変える場合、固定値の `compass_orchestrator_source` も合わせて確認してください。
+SSH の接続先・ユーザー・鍵は [inventory の変数](inventory.md) で別に指定します。
+
 ## 参照
 
 - Compass: `orchestrator/README.md` と `orchestrator/src/config.ts`

@@ -35,6 +35,7 @@ SSH パスワード認証で `sshpass` が必要と表示された場合は、�
 接続先は用途ごとの `inventories/<用途>/hosts.yml` に登録し、
 環境別の設定は同じ inventory の `group_vars/` に置きます。
 `ansible_host` に接続先 IP、`ansible_user` に SSH ユーザーを指定できます。DNS は不要です。
+変数の意味・指定例・実行時の指定方法は [Inventory と接続変数](docs/inventory.md) を参照してください。
 
 `-i` は inventory の指定、`--limit`（`-l`）は登録済みホスト・グループへの絞り込みです。
 SSH ユーザーは `-u`、SSH パスワードの入力は `--ask-pass`（`-k`）、

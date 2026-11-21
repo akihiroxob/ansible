@@ -8,6 +8,16 @@ SSH サーバーの設定とパスワード認証の有効・無効は変更し�
 鍵配布とパスワード認証の無効化をまとめて行う場合は、
 [SSH 認証の切り替え](ssh-hardening.md) を参照してください。
 
+## 設定変数
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `ssh_key_distribution_public_key_file` | 操作端末の `~/.ssh/id_ed25519.pub` | 配布する公開鍵ファイルのパス。接続先のパスではなく、Ansible を実行する端末のパス |
+
+`-e ssh_key_distribution_public_key_file=/path/to/key.pub` で実行時に上書きできます。
+配布先のユーザーは SSH 接続ユーザーです。接続ユーザーと実際の接続先は
+[inventory の変数](inventory.md) または `-u` などで指定します。
+
 ## 1. 公開鍵の準備
 
 操作端末の `~/.ssh/id_ed25519.pub` を使います。

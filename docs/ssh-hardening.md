@@ -38,6 +38,20 @@ SSH パスワードは初期接続用、sudo パスワードは SSH サーバー
 
 秘密鍵を接続先へ転送することはありません。
 
+## 設定変数
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `ssh_password_hardening_disable_password` | `false` | `true` のときだけ、鍵接続を確認してサーバーのパスワード認証を無効化。`false` は鍵配布までで、認証を再有効化する指定ではない |
+| `ssh_password_hardening_private_key_file` | 配布する公開鍵のパスから末尾 `.pub` を除いたもの | 新規接続確認に使う操作端末の秘密鍵。サーバーへは転送しない |
+| `ssh_password_hardening_connect_timeout` | `10` | 確認用 SSH 接続の接続タイムアウト秒数 |
+| `ssh_password_hardening_probe_timeout` | `30` | 確認用 SSH コマンド全体の実行上限秒数 |
+
+公開鍵の指定は [公開鍵配布の変数](ssh-key.md#設定変数)、
+接続先・ユーザー・ポートの指定は [inventory の変数](inventory.md) を参照してください。
+確認専用 SSH は、inventory の秘密鍵指定ではなく `ssh_password_hardening_private_key_file` を使います。
+実行時の真偽値は `-e '{"ssh_password_hardening_disable_password": true}'` のように JSON / YAML の boolean で渡します。
+
 ## 実施する確認と変更
 
 1. 公開鍵を接続ユーザーの `authorized_keys` に追加

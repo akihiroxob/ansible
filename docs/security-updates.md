@@ -36,6 +36,20 @@ ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/security-update
 sudo パスワードが必要な環境では `--ask-become-pass` を追加してください。
 1台だけ更新する場合は `--limit compass_runner` のようにホスト名を指定できます。
 
+## 設定変数
+
+role 名と変数名は `ubuntu_security_updates` ですが、Debian 系・APT のホストでも共通で使います。
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `ubuntu_security_updates_reboot` | `false` | `true` なら再起動要求マーカーを検出したホストを再起動。`false` は更新とマーカー検出まで |
+| `ubuntu_security_updates_reboot_timeout` | `900` | 再起動の確認とテストコマンドの成功確認それぞれの上限秒数。合わせて最大2倍かかる場合がある |
+| `ubuntu_security_updates_lock_timeout` | `600` | APT のロック取得を待つ上限秒数 |
+
+inventory の `group_vars/` や `host_vars/`、または `-e` で指定します。
+真偽値は `-e '{"ubuntu_security_updates_reboot": true}'` のように JSON / YAML の boolean で渡してください。
+接続先・ユーザー・鍵は [inventory の変数](inventory.md) を参照してください。
+
 ## 再起動と運用
 
 更新により、パッケージの処理や既存の needrestart 設定に従ってサービスが再起動する場合があります。
@@ -72,4 +86,5 @@ Ubuntu Pro / ESM が必要なパッケージの修正は、対象ホスト側で
 ## 参照
 
 - [Ansible APT モジュール](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/apt_module.html)
+- [Ansible reboot モジュール](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/reboot_module.html)
 - [Ubuntu のセキュリティ更新](https://documentation.ubuntu.com/security/security-updates/)

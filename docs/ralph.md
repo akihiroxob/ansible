@@ -155,6 +155,36 @@ systemd は最初にメインプロセスへ SIGTERM を送り、Agent の終了
 `compass_ralph_stop_timeout`（既定1900秒）を過ぎると残ったプロセスを強制終了します。
 長時間 Task の運用に合わせて調整してください。
 
+## 設定変数
+
+Ansible の変数は `inventories/ralph/group_vars/ralphs.yml` で設定します。
+秘密情報は Vault に分け、`-e @...` で渡してください。
+JSON 内の `projectId`・`roles`・provider の設定は `compass_ralph_config` の内容です。
+
+| 変数 | 既定値 | 説明 |
+| --- | --- | --- |
+| `compass_ralph_phase` | `bootstrap` | `bootstrap` はユーザー・ツールの導入、`deploy` はソース・設定・サービスの配置まで実行 |
+| `compass_ralph_enabled` | `false` | `deploy` 時に `true` ならサービスを起動・自動起動有効化。`false` なら停止・自動起動無効化 |
+| `compass_ralph_user` | `compass-ralph` | 接続先で Ralph と Agent を実行する OS ユーザー |
+| `compass_ralph_home` | `/home/compass-ralph` | 実行ユーザーのホーム。CLI・設定・既定のソース配置先の基点 |
+| `compass_ralph_repo` | `https://github.com/akihiroxob/compass.git` | Ralph 本体を取得する Compass リポジトリ |
+| `compass_ralph_revision` | `main` | Ralph 本体として配置するブランチ・タグ・コミット SHA |
+| `compass_ralph_source` | `<home>/compass` | Ralph 本体の配置先。`home` は `compass_ralph_home` |
+| `compass_ralph_server_url` | `https://compass.akihiro-ob.workers.dev` | 接続先 Compass Server の URL |
+| `compass_ralph_node_version` | `24.11.1` | 導入する Node.js のバージョン |
+| `compass_ralph_codex_version` | `latest` | Codex の導入バージョン。`latest` は初回のみ解決し、再実行で自動更新しない |
+| `compass_ralph_mode` | `auto` | 監視する Role。`auto`・`worker`・`reviewer`・`manager` を指定可能 |
+| `compass_ralph_stop_timeout` | `1900` | 停止時に実行中 Agent の終了を待つ上限秒数。超過時は強制終了 |
+| `compass_ralph_project_root` | `<home>/projects/project` | Agent が編集する作業ディレクトリ。本体ソースとは分離 |
+| `compass_ralph_project_repo` | 空文字列 | 作業用リポジトリの URL。指定時は初回だけ Clone、空なら既存の `project_root` を使用 |
+| `compass_ralph_project_revision` | `main` | 作業用リポジトリを初回 Clone するときのブランチ・タグ・コミット SHA。既存の作業先は切り替えない |
+| `compass_ralph_config` | `{}` | Project ID・Role 別 provider・待機間隔などの設定。`serverUrl`・`projectRoot` は role が設定 |
+| `compass_ralph_environment` | 空文字列 | Worker / Reviewer の Credential などを記載する systemd EnvironmentFile の内容。Vault で管理 |
+
+`phase: deploy` は配置の指定であり、起動には別途 `enabled: true` が必要です。
+`bootstrap` のまま `enabled: false` にしても、すでに配置済みのサービスを停止する処理は実行されません。
+SSH の接続先・ユーザー・鍵は [inventory の変数](inventory.md) で別に指定します。
+
 ## 検証範囲
 
 Ansible の構文・lint と生成設定の確認は実機のインストール・認証・実 Agent の稼働検証とは別です。
