@@ -11,6 +11,17 @@ Raspberry Pi の32bit OS は対象外です。OS・CPU 条件の通過だけで�
 既存の `compass_orchestrator_*` 変数・設定パス・サービス名は継続して使えます。
 Ralph と同じホストに置く場合も、実行ユーザーとソース配置先は分けてください。
 
+## 初期設定とサービス
+
+初期値は `compass_orchestrator_phase: bootstrap` と
+`compass_orchestrator_enabled: false` です。専用ユーザー `compass` とツールを導入し、実 Agent は起動しません。
+認証・Workspace / Project・Credential を準備した後、
+`compass_orchestrator_phase: deploy` でソース・設定・systemd を配置します。
+接続と設定を確認してから `compass_orchestrator_enabled: true` にし、再度適用して起動します。
+
+サービス名は `compass-orchestrator` です。共通 role の `compass_service` 自体が常駐するわけではありません。
+Ralph とは別の playbook・inventory から独立して導入・停止・更新できます。
+
 ## 1. 接続先とツールの導入
 
 操作端末には Ansible、接続先には SSH・Python 3・sudo 権限が必要です。

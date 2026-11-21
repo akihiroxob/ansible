@@ -1,62 +1,94 @@
-# ansible
+# Ansible
 
-Ansible の基本構成です。初期状態ではローカルホストへの接続確認のみを行います。
+Ansible による実行環境の構築と、SSH・OS 更新を管理するリポジトリです。
+用途ごとに inventory と playbook を分けています。
 
-Debian 系 Linux（Ubuntu・Debian・64bit Raspberry Pi OS）向けの Compass Orchestrator は別の playbook・inventory で管理します。
-導入・認証・起動手順は [Orchestrator のセットアップ](docs/orchestrator.md) を参照してください。
-Mac などの実行先も、用途別の playbook・inventory・role として追加する方針です。
+## Playbook 一覧
 
-Compass Ralph は `playbooks/ralph.yml` と `inventories/ralph/hosts.yml` で管理します。
-導入・認証・設定は [Ralph のセットアップ](docs/ralph.md) を参照してください。
-Orchestrator と Ralph は、ユーザー・CLI 導入、ソース取得、systemd 設定を共通 role で利用します。
+| 用途 | Playbook | 対象 | 手順書 |
+| --- | --- | --- | --- |
+| Orchestrator の導入・配置 | `playbooks/orchestrator.yml` | `orchestrators` グループ | [Orchestrator](docs/orchestrator.md) |
+| Ralph の導入・配置 | `playbooks/ralph.yml` | `ralphs` グループ | [Ralph](docs/ralph.md) |
+| SSH 公開鍵の配布 | `playbooks/ssh-key.yml` | 指定 inventory の全ホスト | [公開鍵の配布](docs/ssh-key.md) |
+| 公開鍵配布とパスワード認証の無効化 | `playbooks/ssh-hardening.yml` | 指定 inventory の全ホスト | [SSH 認証の切り替え](docs/ssh-hardening.md) |
+| セキュリティ修正を含む APT 更新 | `playbooks/security-updates.yml` | 指定 inventory の全ホスト | [脆弱性対応](docs/security-updates.md) |
+| Ansible 接続確認 | `playbooks/site.yml` | 指定 inventory の全ホスト | 下記の実行例 |
 
-Debian 系 Linux の APT パッケージ更新には `playbooks/security-updates.yml` を使います。
-対象指定・再起動の設定・対応範囲は [脆弱性対応の手順](docs/security-updates.md) を参照してください。
+対応環境・認証・配置先・起動設定は、各手順書を参照してください。
 
-SSH 公開鍵の配布には `playbooks/ssh-key.yml` を使います。
-パスワード認証からの切り替えは [SSH 公開鍵の配布](docs/ssh-key.md) を参照してください。
-鍵接続を確認してパスワード認証を無効化する場合は、
-`playbooks/ssh-hardening.yml` と [SSH 認証の切り替え手順](docs/ssh-hardening.md) を使います。
+## 操作端末の準備
 
-```text
-.
-├── ansible.cfg                 # Ansible の設定
-├── inventories/
-│   └── development/
-│       ├── hosts.yml           # 開発環境のホスト一覧
-│       ├── group_vars/
-│       │   └── all.yml         # 全ホスト共通の変数
-│       └── host_vars/          # ホストごとの変数
-├── playbooks/
-│   └── site.yml               # メインの playbook
-└── roles/
-    └── common/
-        ├── defaults/main.yml  # ロールのデフォルト変数
-        ├── tasks/main.yml     # 実行するタスク
-        ├── handlers/main.yml  # 通知を受けて実行するタスク
-        ├── files/             # 配布する静的ファイル
-        └── templates/         # Jinja2 テンプレート
-```
-
-## 実行方法
-
-Ansible をインストールした環境で、リポジトリのルートから実行します。
+Ansible を導入済みなら、その環境を使えます。新しく用意する場合は Python の仮想環境に導入します。
 
 ```sh
-# インベントリの確認
-ansible-inventory --list
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install ansible-core ansible-lint
+```
 
-# 構文チェック
+接続先には SSH・Python 3、管理処理には sudo 権限が必要です。
+現在の構成に追加の Ansible collection は不要です。
+SSH パスワード認証で `sshpass` が必要と表示された場合は、操作端末に導入してください。
+
+## Inventory と実行方法
+
+接続先は用途ごとの `inventories/<用途>/hosts.yml` に登録し、
+環境別の設定は同じ inventory の `group_vars/` に置きます。
+`ansible_host` に接続先 IP、`ansible_user` に SSH ユーザーを指定できます。DNS は不要です。
+
+`-i` は inventory の指定、`--limit`（`-l`）は登録済みホスト・グループへの絞り込みです。
+SSH ユーザーは `-u`、SSH パスワードの入力は `--ask-pass`（`-k`）、
+sudo パスワードの入力は `--ask-become-pass`（`-K`）でも指定できます。
+
+`ansible.cfg` の既定 inventory は `inventories/development/hosts.yml` です。
+localhost へのローカル接続用で、次のコマンドで動作を確認できます。
+リポジトリのルートから実行してください。
+
+```sh
+# 登録ホストと適用対象を確認（変更なし）
+ansible-inventory --graph
+ansible-playbook playbooks/site.yml --list-hosts
+
+# 構文チェック（実機への接続・変更なし）
 ansible-playbook playbooks/site.yml --syntax-check
 
-# 実行
+# localhost の接続確認
 ansible-playbook playbooks/site.yml
 ```
 
-接続先を変更する場合は `inventories/development/hosts.yml` を編集してください。
-リモートホストには `ansible_connection: local` を設定せず、必要に応じて
-`ansible_host` や `ansible_user` を指定します。
+実機への適用では、各手順書に従って用途別の inventory を `-i` で明示し、
+`--list-hosts` と必要な `--limit` で対象を確認してください。
 
-環境を追加する場合は `inventories/<環境名>/` を作成し、
-`-i inventories/<環境名>/hosts.yml` でインベントリを切り替えます。
-秘密情報を追加する場合は平文でコミットせず、Ansible Vault などで管理してください。
+token・パスワード・秘密鍵を平文でコミットせず、秘密変数は Ansible Vault などで管理します。
+用途固有の設定例と認証手順は各手順書に記載しています。
+
+## ディレクトリ構成
+
+```text
+.
+├── AGENTS.md                  # このリポジトリでの作業方針
+├── ansible.cfg                # 既定 inventory・role 探索先
+├── inventories/
+│   ├── development/           # localhost の接続確認
+│   └── <用途>/                # 用途ごとの接続先・環境設定
+├── playbooks/                 # 用途ごとの実行入口
+├── roles/                     # 導入・配置・運用の処理
+├── docs/                      # 用途別の操作手順
+└── tests/                     # 生成設定・SSH 処理の回帰テスト
+```
+
+## 開発時の検証
+
+変更対象の Playbook を構文チェックし、関連 role を lint します。
+共通設定・SSH 処理を変更した場合は回帰テストも実行します。
+
+```sh
+ansible-playbook playbooks/site.yml --syntax-check
+ansible-lint --offline playbooks roles
+python -m unittest discover -s tests -v
+git diff --check
+```
+
+回帰テストには Ansible・PyYAML を使います。OpenSSH の構文検証テストは
+操作端末に `sshd`・`ssh-keygen` がある場合に実行されます。
+ローカル検証の通過と実機での導入・認証・実 Agent の動作確認は区別してください。

@@ -15,6 +15,9 @@ Orchestrator と以下の role を共用します。
 | `compass_source` | Compass の取得、指定された npm workspace の依存導入・build |
 | `compass_service` | 更新前の停止、設定・秘密情報の配置、systemd 起動管理 |
 
+`compass_service` 自体が常駐するわけではなく、この playbook は `compass-ralph` サービスを作成します。
+Orchestrator とは別の playbook・inventory から独立して導入・停止・更新できます。
+
 Ralph 本体は bash で動くため npm workspace の依存は導入せず、shell 構文を検査します。
 Node.js・Python 3・Git は、相談からの保存済み実行の再開にも必要です。
 
