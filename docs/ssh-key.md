@@ -1,5 +1,7 @@
 # SSH 公開鍵の配布
 
+まず [公開鍵の準備](#1-公開鍵の準備) で、操作端末にある公開鍵を確認してください。
+
 `playbooks/ssh-key.yml` は `ssh_key_distribution` role を使い、操作端末の公開鍵を接続先ユーザーの
 `~/.ssh/authorized_keys` に追加します。既存の鍵を保持し、同じ行は重複追加しません。
 SSH サーバーの設定とパスワード認証の有効・無効は変更しません。
@@ -21,7 +23,7 @@ SSH サーバーの設定とパスワード認証の有効・無効は変更し�
 ## 1. 公開鍵の準備
 
 操作端末の `~/.ssh/id_ed25519.pub` を使います。
-鍵がまだない場合だけ、別のターミナルで次を実行してください。
+鍵がまだない場合だけ、別のターミナルで次のコマンドを実行してください。
 既存の鍵がある場合は上書きしないでください。
 
 ```sh
@@ -44,15 +46,15 @@ ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/ssh-key.yml \
   --ssh-extra-args='-o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive'
 ```
 
-Ansible から `sshpass` が必要と表示された場合は、操作端末に導入してから再実行します。
+Ansible から `sshpass` が必要と表示された場合は、操作端末に導入してから同じコマンドを再実行します。
 サーバーがパスワード認証を許可していることが前提です。
-初回のホスト鍵確認では、接続先のフィンガープリントを確認して登録してください。
+初回のホスト鍵確認では接続先のフィンガープリントを確認して登録してください。
 
 ## 3. 公開鍵認証を確認
 
 別ターミナルで、パスワード認証を使わずに接続できるか確認します。
 秘密鍵のパスが異なる場合は `-i` を変更してください。
-パスフレーズ付き鍵は、SSH agent に読み込んでから確認します。
+パスフレーズ付き鍵は SSH agent に読み込んでから確認します。
 
 ```sh
 ssh-add ~/.ssh/id_ed25519
@@ -61,7 +63,7 @@ ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes \
   LOGIN_USER@192.168.68.72
 ```
 
-成功したら、inventory の `ansible_user` と必要に応じて
+接続に成功したら、inventory の `ansible_user` と必要に応じて
 `ansible_ssh_private_key_file` を設定します。以降は SSH パスワードの指定を省略できます。
 sudo パスワードが必要な場合は引き続き `--ask-become-pass` を指定します。
 

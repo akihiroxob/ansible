@@ -1,10 +1,12 @@
-# Debian 系 Linux 上の Compass Orchestrator
+# Compass Orchestrator のセットアップ
+
+まず [接続先とツールの導入](#1-接続先とツールの導入) で対象ホストを設定してください。
 
 既存の Compass Server（https://compass.akihiro-ob.workers.dev）へ MCP で接続します。
 Server・DB・Ralph はこの playbook では起動しません。
-Ubuntu・Debian・Raspberry Pi OS など、APT と systemd を使う Debian 系を対象にします。
+現在の実装では APT と systemd が必要です。対応可否は role の事前チェックで判定します。
 Node.js・Agent CLI のバイナリに合わせ、x86_64 / ARM64 の64bit OS が必要です。
-Raspberry Pi の32bit OS は対象外です。OS・CPU 条件の通過だけで各 CLI の動作確認済みとはしません。
+32bit OS は対象外です。OS・CPU の条件を満たしていても、各 CLI の動作を確認したことにはなりません。
 
 ユーザー・CLI 導入は `compass_runtime`、ソース取得は `compass_source`、
 設定配置と systemd は `compass_service` を Ralph と共用します。
@@ -13,18 +15,18 @@ Ralph と同じホストに置く場合も、実行ユーザーとソース配�
 
 ## 初期設定とサービス
 
-初期値は `compass_orchestrator_phase: bootstrap` と
-`compass_orchestrator_enabled: false` です。専用ユーザー `compass` とツールを導入し、実 Agent は起動しません。
-認証・Workspace / Project・Credential を準備した後、
-`compass_orchestrator_phase: deploy` でソース・設定・systemd を配置します。
-接続と設定を確認してから `compass_orchestrator_enabled: true` にし、再度適用して起動します。
+次の順で導入・配置・起動を進めます。
+
+1. 初期値の `compass_orchestrator_phase: bootstrap` と `compass_orchestrator_enabled: false` で実行し、専用ユーザー `compass` とツールを導入します。この段階では実 Agent を起動しません。
+2. 認証・Workspace / Project・Credential を準備し、`compass_orchestrator_phase: deploy` でソース・設定・systemd を配置します。
+3. 接続と設定を確認してから `compass_orchestrator_enabled: true` にし、再度適用して起動します。
 
 サービス名は `compass-orchestrator` です。共通 role の `compass_service` 自体が常駐するわけではありません。
 Ralph とは別の playbook・inventory から独立して導入・停止・更新できます。
 
 ## 1. 接続先とツールの導入
 
-操作端末には Ansible、接続先には SSH・Python 3・sudo 権限が必要です。
+操作端末には Ansible が必要です。接続先には SSH・Python 3・sudo 権限が必要です。
 `inventories/orchestrator/hosts.yml` の対象ホストを設定します。
 DNS は不要です。IP・SSHユーザー・鍵を実際の値に変更してください。
 
@@ -32,7 +34,7 @@ DNS は不要です。IP・SSHユーザー・鍵を実際の値に変更して�
       hosts:
         compass_runner:
           ansible_host: 192.0.2.10
-          ansible_user: ubuntu
+          ansible_user: YOUR_SSH_USER
           ansible_ssh_private_key_file: ~/.ssh/id_ed25519
 ```
 
@@ -97,7 +99,7 @@ compass_orchestrator_config:
 
 Agent の cwd は `/home/compass/compass` です。別リポジトリで作業する場合は Role のコマンドで
 `cd` や CLI の作業ディレクトリ指定を設定してください。
-非対話実行時のツール許可は各 CLI のポリシーを設定し、MCP の読取・書込を確認してください。
+非対話実行で使うツールの許可を各 CLI のポリシーに設定し、MCP の読取・書込を確認してください。
 この構成ではツール承認・sandbox を一括で無効化しません。
 
 秘密情報は Vault ファイルで管理します。
@@ -107,7 +109,7 @@ ansible-vault create inventories/orchestrator/group_vars/orchestrators.vault.yml
 ```
 
 同じグループ名の別ファイルは自動読込されないため、実行時に `-e @...` で渡します。
-Vault の内容例（秘密値と ID を置き換えます）:
+Vault の内容例です。秘密値と ID を置き換えます。
 
 ```yaml
 compass_orchestrator_environment: |
@@ -134,7 +136,7 @@ compass_orchestrator_agent_files:
 
 `manager.toml` は `codex -c` に渡す1行の TOML 上書き設定です。
 Runtime Credential は Workspace の `runtime:state:read` を持つものを使います。
-Agent 用は Runtime と分け、Workspace の strategist Grant、Project の manager Grant に対応させます。
+Agent 用の Credential は Runtime Credential と分け、Workspace の strategist Grant、Project の manager Grant に対応させます。
 実行観測も使う場合は Compass の `docs/agent-run-observation.md` に従い、
 Runtime Credential に `agent:run:write` を付け、`agentPrincipals` を設定します。
 
@@ -143,7 +145,7 @@ ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.ym
   -e @inventories/orchestrator/group_vars/orchestrators.vault.yml --ask-vault-pass
 ```
 
-ソースを Clone し、Orchestrator workspace の依存関係と開発依存（tsx・TypeScript）を導入し、型検査します。
+このコマンドでソースを Clone し、Orchestrator workspace の依存関係と開発依存（tsx・TypeScript）を導入して型検査します。
 Server workspace の起動・ビルド・DB 初期化は行いません。
 再配置時は実行中のサービスを停止してから更新します。失敗した場合は停止状態のまま原因を修正し、再実行してください。
 起動記録はソースの外に保持します。同じ Workspace を別ホストでも同時実行しないでください。
@@ -160,7 +162,7 @@ sudo systemctl status compass-orchestrator
 sudo journalctl -u compass-orchestrator -f
 ```
 
-`compass_orchestrator_enabled: false` で deploy を再実行すると停止・自動起動無効になります。
+`compass_orchestrator_enabled: false` で deploy を再実行すると、サービスを停止して自動起動を無効にします。
 停止時は起動済み Agent の終了を待ち、1900秒後に systemd が残ったプロセスを終了します。
 `leaseMs` を延長する場合は service の `TimeoutStopSec` も調整してください。
 
@@ -173,7 +175,7 @@ JSON 内の `workspaces`・`roles` などは `compass_orchestrator_config` の�
 | 変数 | 既定値 | 説明 |
 | --- | --- | --- |
 | `compass_orchestrator_phase` | `bootstrap` | `bootstrap` はユーザー・ツールの導入、`deploy` はソース・設定・サービスの配置まで実行 |
-| `compass_orchestrator_enabled` | `false` | `deploy` 時に `true` ならサービスを起動・自動起動有効化。`false` なら停止・自動起動無効化 |
+| `compass_orchestrator_enabled` | `false` | `deploy` 時に `true` ならサービスを起動して自動起動を有効化。`false` なら停止して自動起動を無効化 |
 | `compass_orchestrator_user` | `compass` | 接続先で Orchestrator と Agent を実行する OS ユーザー |
 | `compass_orchestrator_home` | `/home/compass` | 実行ユーザーのホーム。CLI・設定・起動記録の配置基点 |
 | `compass_orchestrator_repo` | `https://github.com/akihiroxob/compass.git` | 取得する Compass リポジトリ |
@@ -182,9 +184,9 @@ JSON 内の `workspaces`・`roles` などは `compass_orchestrator_config` の�
 | `compass_orchestrator_server_url` | `https://compass.akihiro-ob.workers.dev` | 接続先 Compass Server の URL |
 | `compass_orchestrator_node_version` | `24.11.1` | 導入する Node.js のバージョン |
 | `compass_orchestrator_codex_version` | `latest` | Codex の導入バージョン。`latest` は初回のみ解決し、再実行で自動更新しない |
-| `compass_orchestrator_config` | `{}` | Workspace・Role コマンドなどの設定。`serverUrl`・`stateDir` は role が設定 |
+| `compass_orchestrator_config` | `{}` | Workspace・Role コマンドなどの設定。`serverUrl`・`stateDir` は role が設定する |
 | `compass_orchestrator_environment` | 空文字列 | Runtime Credential などを記載する systemd EnvironmentFile の内容。Vault で管理 |
-| `compass_orchestrator_agent_files` | `[]` | MCP 設定などのファイル一覧。各項目の `name`・`content` を指定し、ホームの `.config/compass/` に0600で配置 |
+| `compass_orchestrator_agent_files` | `[]` | MCP 設定などのファイル一覧。各項目の `name`・`content` を指定し、ホームの `.config/compass/` に権限0600で配置 |
 
 `phase: deploy` は配置の指定であり、起動には別途 `enabled: true` が必要です。
 `bootstrap` のまま `enabled: false` にしても、すでに配置済みのサービスを停止する処理は実行されません。

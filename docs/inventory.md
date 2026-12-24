@@ -1,6 +1,7 @@
 # Inventory と接続変数
 
-`inventories/<用途>/hosts.yml` に接続先、同じ inventory の `group_vars/` にグループ共通設定を置きます。
+まず `inventories/<用途>/hosts.yml` に接続先を登録します。
+グループ共通の設定は同じ inventory の `group_vars/` に置きます。
 各 Playbook の対象グループは [README の一覧](../README.md#playbook-一覧) を参照してください。
 
 ## 接続変数
@@ -8,7 +9,7 @@
 | 変数 | 未指定時 | 説明 |
 | --- | --- | --- |
 | `ansible_host` | inventory に書いたホスト名 | 実際に接続する IP またはホスト名。別名を使う場合も DNS 登録は不要 |
-| `ansible_user` | 実行時設定・SSH 設定に従う | SSH のログインユーザー。接続先で Agent を動かす専用ユーザーとは別の指定 |
+| `ansible_user` | 実行時設定・SSH 設定に従う | SSH のログインユーザー。接続先で Agent を動かす専用ユーザーとは別に指定 |
 | `ansible_ssh_private_key_file` | 実行時設定・SSH 設定・SSH agent に従う | Ansible の接続に使う操作端末の秘密鍵のパス。公開鍵の配布先へ転送する指定ではない |
 | `ansible_port` | 通常 `22`（SSH 設定に従う） | 接続先の SSH ポート |
 
@@ -36,7 +37,7 @@ ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.ym
   -l compass_runner --list-hosts
 ```
 
-`-i 'compass_runner,'` は別名の解決には使えず、その文字列を実際の接続先として扱います。
+`-i 'compass_runner,'` と指定すると、Ansible は `compass_runner` を実際の接続先として扱い、inventory の別名を解決しません。
 登録した `ansible_host` を使うには inventory を指定してください。
 
 ## 実行時のユーザー・パスワード指定
@@ -46,7 +47,7 @@ ansible-playbook -i inventories/orchestrator/hosts.yml playbooks/orchestrator.ym
 - `-k` / `--ask-pass`：SSH パスワードの入力。
 - `-K` / `--ask-become-pass`：sudo パスワードの入力。
 
-`group_vars/`・`host_vars/` の変数は、`-e` で実行時に上書きできます。
+`group_vars/`・`host_vars/` の変数は `-e` で実行時に上書きできます。
 秘密値を平文ファイルやコマンド引数に書かず、パスワードの入力や Ansible Vault を使ってください。
 SSH パスワードと sudo パスワードは別の用途です。
 
